@@ -1,0 +1,51 @@
+{
+  "name": "web3guard-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Web3Guard Pro — multi-chain token honeypot & tax simulation (Base, BSC, Arbitrum, Solana), pre-sign EVM anti-drainer tx/Permit2 firewall, 6-chain wallet risk & whale profiling, and Web3 phishing URL screening for Claude, Cursor, and AI agents.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Dovafy <support@dovafy.com>",
+  "homepage": "https://guard.dovafy.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/e2289450629/web3guard-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/e2289450629/web3guard-mcp/issues"
+  },
+  "bin": {
+    "web3guard-mcp": "./bin/web3guard-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node ./bin/web3guard-mcp.mjs",
+    "test": "node --test ./test/mcp.test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "web3",
+    "crypto-security",
+    "honeypot",
+    "solana",
+    "base",
+    "bsc",
+    "arbitrum",
+    "ethereum",
+    "transaction-simulation",
+    "permit2",
+    "anti-drainer",
+    "wallet-risk",
+    "phishing",
+    "defi",
+    "claude",
+    "cursor"
+  ]
+}

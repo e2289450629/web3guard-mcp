@@ -1,0 +1,22 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      rapidApiKey:
+        type: string
+        title: RapidAPI Key
+        description: Your RapidAPI X-RapidAPI-Key from https://rapidapi.com/musicton/api/web3guard-pro (Free 50 req/mo tier available).
+      web3guardApiKey:
+        type: string
+        title: Direct Web3Guard API Key (Optional)
+        description: Optional direct X-API-Key for https://guard.dovafy.com if not using RapidAPI.
+  commandFunction: |-
+    (config) => ({
+      command: 'node',
+      args: ['bin/web3guard-mcp.mjs'],
+      env: {
+        ...(config.rapidApiKey ? { RAPIDAPI_KEY: config.rapidApiKey } : {}),
+        ...(config.web3guardApiKey ? { WEB3GUARD_API_KEY: config.web3guardApiKey } : {}),
+      },
+    })
