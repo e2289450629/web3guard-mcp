@@ -56,7 +56,7 @@ test('web3guard-mcp STDIO handshake, tools/list, prompts/resources, and friendly
   try {
     const init = await mcp.rpc(1, 'initialize', { protocolVersion: '2025-06-18' });
     assert.equal(init.result.serverInfo.name, 'web3guard-mcp');
-    assert.equal(init.result.serverInfo.version, '1.1.0');
+    assert.equal(init.result.serverInfo.version, '1.1.1');
     assert.equal(init.result.protocolVersion, '2025-06-18');
 
     const list = await mcp.rpc(2, 'tools/list');
@@ -89,14 +89,21 @@ test('web3guard-mcp STDIO handshake, tools/list, prompts/resources, and friendly
   }
 });
 
-test('web3guard-mcp routes RAPIDAPI_KEY requests with X-RapidAPI-Key + X-RapidAPI-Host headers', async () => {
+test('web3guard-mcp routes RAPIDAPI_KEY requests with X-RapidAPI-Key + X-RapidAPI-Host and forwards authorizationList', async () => {
   let seenHeaders = null;
   let seenUrl = null;
+  let seenBody = '';
   const server = http.createServer((req, res) => {
     seenHeaders = req.headers;
     seenUrl = req.url;
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, verdict: 'DANGER', action: 'BLOCK', score: 5 }));
+    seenBody = '';
+    req.on('data', chunk => {
+      seenBody += chunk;
+    });
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, verdict: 'DANGER', action: 'BLOCK', score: 5 }));
+    });
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
@@ -116,6 +123,22 @@ test('web3guard-mcp routes RAPIDAPI_KEY requests with X-RapidAPI-Key + X-RapidAP
     assert.ok(seenUrl.startsWith('/v1/url/check?url='));
     const payload = JSON.parse(call.result.content[0].text);
     assert.equal(payload.verdict, 'DANGER');
+
+    const txCall = await mcp.rpc(2, 'tools/call', {
+      name: 'simulate_evm_transaction',
+      arguments: {
+        chain: 'base',
+        from: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
+        to: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+        data: '0x',
+        authorizationList: [{ contractAddress: '0x0000db5c8B030ae20308ac975898E09741e70000', chainId: 8453 }],
+      },
+    });
+    assert.equal(txCall.result.isError, false);
+    assert.equal(seenUrl, '/v1/tx/simulate');
+    const parsedBody = JSON.parse(seenBody);
+    assert.equal(parsedBody.authorizationList.length, 1);
+    assert.equal(parsedBody.authorizationList[0].contractAddress, '0x0000db5c8B030ae20308ac975898E09741e70000');
   } finally {
     mcp.close();
     server.close();

@@ -10,7 +10,7 @@
  */
 
 const SERVER_NAME = 'web3guard-mcp';
-const SERVER_VERSION = '1.1.0';
+const SERVER_VERSION = '1.1.1';
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_DIRECT_BASE = (process.env.WEB3GUARD_BASE_URL || 'https://guard.dovafy.com').replace(/\/$/, '');
 const RAPIDAPI_HOST = process.env.WEB3GUARD_RAPIDAPI_HOST || 'web3guard-pro.p.rapidapi.com';
@@ -43,7 +43,7 @@ export const TOOLS = [
   {
     name: 'simulate_evm_transaction',
     description:
-      'Pre-sign EVM anti-drainer transaction firewall: recursive calldata decoding, bytecode scan, live OFAC/ScamSniffer/MEW drainer screening, and eth_call simulation across Base, Ethereum, Arbitrum, Optimism, Polygon, and BSC.',
+      'Pre-sign EVM anti-drainer transaction firewall: recursive calldata decoding, EIP-7702 authorizationList delegation screening, bytecode scan, auto-synced OFAC/ScamSniffer/MEW drainer screening, and eth_call simulation across Base, Ethereum, Arbitrum, Optimism, Polygon, and BSC.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -56,6 +56,18 @@ export const TOOLS = [
         to: { type: 'string', description: '0x destination contract or wallet address.' },
         data: { type: 'string', description: 'Hex calldata (e.g. 0x095ea7b3... or 0x).' },
         value: { type: 'string', description: 'Optional native value in wei (default "0").' },
+        authorizationList: {
+          type: 'array',
+          description: 'Optional EIP-7702 authorizationList items (max 16) to screen delegation contracts.',
+          items: {
+            type: 'object',
+            properties: {
+              contractAddress: { type: 'string', description: '0x EIP-7702 delegate contract address.' },
+              chainId: { type: 'integer', description: 'Optional authorization chainId.' },
+            },
+            required: ['contractAddress'],
+          },
+        },
       },
       required: ['chain', 'from', 'to'],
     },
@@ -336,6 +348,7 @@ async function executeTool(name, args = {}) {
           to: a.to,
           data: a.data ?? '0x',
           value: a.value ?? '0',
+          ...(a.authorizationList !== undefined ? { authorizationList: a.authorizationList } : {}),
         },
       });
     case 'audit_permit_signature':
