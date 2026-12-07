@@ -1,0 +1,384 @@
+{
+  "name": "Web3Guard Pro - Multi-Chain Honeypot, Wallet Risk & Phishing Guard (Fail-Closed)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Web3Guard Pro Fail-Closed Security Gate\n\nScreens crypto tokens (Base, BSC, Arbitrum, Solana Token-2022), 6-chain EVM wallets (OFAC/ScamSniffer/MEW), and phishing URLs before trades or alerts.\n\n### 1-Minute Setup\n1. Get a free RapidAPI key (50 req/mo, Pro $15/mo): https://rapidapi.com/musicton/api/web3guard-pro\n2. Replace `YOUR_RAPIDAPI_KEY` in the 3 HTTP Request nodes (or set an n8n Header Auth credential).\n3. POST JSON to the Webhook URL:\n   - Token: `{\"mode\":\"token\",\"chain\":\"base\",\"target\":\"0x532f27101965dd16442E59d40670FaF5eBB142E4\"}`\n   - Wallet: `{\"mode\":\"wallet\",\"target\":\"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045\"}`\n   - URL: `{\"mode\":\"url\",\"target\":\"https://metamask-airdrop-claim.xyz\"}`\n\nDocs & Free URL Checker: https://guard.dovafy.com/url-checker",
+        "height": 340,
+        "width": 520,
+        "color": 4
+      },
+      "id": "note-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "web3guard-check",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body?.mode || 'token' }}",
+                    "rightValue": "token",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "token"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body?.mode }}",
+                    "rightValue": "wallet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "wallet"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body?.mode }}",
+                    "rightValue": "url",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "url"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "route-mode",
+      "name": "Route Check Mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://web3guard-pro.p.rapidapi.com/v1/bundle/pre-trade",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "chain",
+              "value": "={{ $json.body?.chain || 'base' }}"
+            },
+            {
+              "name": "token",
+              "value": "={{ $json.body?.target }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "YOUR_RAPIDAPI_KEY"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "web3guard-pro.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "http-token",
+      "name": "Web3Guard Pre-Trade Bundle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://web3guard-pro.p.rapidapi.com/v1/wallet/risk",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "address",
+              "value": "={{ $json.body?.target }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "YOUR_RAPIDAPI_KEY"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "web3guard-pro.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "http-wallet",
+      "name": "Web3Guard 6-Chain Wallet Risk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://web3guard-pro.p.rapidapi.com/v1/url/check",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.body?.target }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "YOUR_RAPIDAPI_KEY"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "web3guard-pro.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "http-url",
+      "name": "Web3Guard Phishing URL Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const report = $input.first().json || {};\nconst ok = report.ok === true;\nconst verdict = ok ? (report.verdict || 'UNKNOWN') : 'UNKNOWN';\nconst action = ok ? (report.action || 'REVIEW') : 'REVIEW';\nconst riskLevel = ok ? (report.riskLevel || 'MEDIUM') : 'HIGH';\nconst score = typeof report.score === 'number' ? report.score : null;\nconst allowAutoExecute = ok && verdict === 'SAFE' && action === 'ALLOW';\nconst flags = Array.isArray(report.highlights?.flags) ? report.highlights.flags : [];\nconst summary = ok\n  ? (report.summary || 'Deterministic Web3Guard Pro audit completed.')\n  : (report.error?.message || report.message || 'Upstream security check failed; halting execution (fail-closed).');\n\nreturn [{\n  json: {\n    allowAutoExecute,\n    verdict,\n    riskLevel,\n    action,\n    score,\n    summary,\n    flags,\n    checkId: report.auditTrail?.checkId || null,\n    alertText: `[${verdict} / ${action}] Score: ${score ?? 'N/A'}\\n${summary}${flags.length ? '\\nFlags: ' + flags.join(', ') : ''}\\nPowered by https://guard.dovafy.com`,\n    raw: report\n  }\n}];"
+      },
+      "id": "format-verdict",
+      "name": "Fail-Closed Decision Formatter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route Check Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Check Mode": {
+      "main": [
+        [
+          {
+            "node": "Web3Guard Pre-Trade Bundle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Web3Guard 6-Chain Wallet Risk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Web3Guard Phishing URL Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web3Guard Pre-Trade Bundle": {
+      "main": [
+        [
+          {
+            "node": "Fail-Closed Decision Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web3Guard 6-Chain Wallet Risk": {
+      "main": [
+        [
+          {
+            "node": "Fail-Closed Decision Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Web3Guard Phishing URL Check": {
+      "main": [
+        [
+          {
+            "node": "Fail-Closed Decision Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fail-Closed Decision Formatter": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Web3"
+    },
+    {
+      "name": "Crypto Security"
+    },
+    {
+      "name": "DeFi"
+    }
+  ]
+}
