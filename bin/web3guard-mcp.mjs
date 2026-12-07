@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * web3guard-mcp — Lightweight, zero-dependency MCP STDIO bridge for Web3Guard Pro
- * https://guard.dovafy.com | https://rapidapi.com/musicton/api/web3guard-pro
+ * https://guard.dovafy.com | Remote Streamable HTTP MCP: https://guard.dovafy.com/mcp
  *
  * Authentication (choose one):
  *   1. RAPIDAPI_KEY=...       -> routes via https://web3guard-pro.p.rapidapi.com (Free 50/mo, Pro $15/mo)
@@ -10,7 +10,8 @@
  */
 
 const SERVER_NAME = 'web3guard-mcp';
-const SERVER_VERSION = '1.0.0';
+const SERVER_VERSION = '1.1.0';
+const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_DIRECT_BASE = (process.env.WEB3GUARD_BASE_URL || 'https://guard.dovafy.com').replace(/\/$/, '');
 const RAPIDAPI_HOST = process.env.WEB3GUARD_RAPIDAPI_HOST || 'web3guard-pro.p.rapidapi.com';
 const RAPIDAPI_BASE = (process.env.WEB3GUARD_RAPIDAPI_BASE_URL || `https://${RAPIDAPI_HOST}`).replace(/\/$/, '');
@@ -72,8 +73,9 @@ export const TOOLS = [
         },
         signer: { type: 'string', description: '0x signer wallet address.' },
         typedData: { type: 'object', description: 'EIP-712 typedData object (domain, types, primaryType, message).' },
+        rawMessage: { type: 'string', description: 'Optional raw hex/string payload when auditing blind eth_sign requests.' },
       },
-      required: ['chain', 'signer', 'typedData'],
+      required: ['chain'],
     },
   },
   {
@@ -87,6 +89,10 @@ export const TOOLS = [
         chains: {
           type: 'string',
           description: 'Optional comma-separated chains subset (base,ethereum,arbitrum,optimism,polygon,bsc).',
+        },
+        sender: {
+          type: 'string',
+          description: 'Optional sender wallet address to check for vanity address-poisoning lookalikes.',
         },
       },
       required: ['address'],
@@ -102,6 +108,7 @@ export const TOOLS = [
         chain: { type: 'string', enum: ['base', 'bsc', 'arbitrum', 'solana'] },
         token: { type: 'string', description: 'Token contract address or Solana mint.' },
         wallet: { type: 'string', description: 'Optional 0x counterparty or deployer wallet address.' },
+        walletChains: { type: 'string', description: 'Optional comma-separated EVM chains for the wallet check.' },
       },
       required: ['chain', 'token'],
     },
@@ -109,7 +116,7 @@ export const TOOLS = [
   {
     name: 'check_phishing_url',
     description:
-      'Zero-RPC Web3 phishing website & crypto drainer domain detector backed by live ScamSniffer & MetaMask blacklists plus 0-day brand-spoofing and typosquatting heuristics.',
+      'Zero-RPC Web3 phishing website & crypto drainer domain detector backed by 484k+ live ScamSniffer & MetaMask blacklists plus 0-day brand-spoofing and typosquatting heuristics.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -131,7 +138,17 @@ export const TOOLS = [
         items: {
           type: 'array',
           description: 'Array of { type: "token", chain, address, id? } or { type: "wallet", address, chains?, id? }.',
-          items: { type: 'object' },
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              type: { type: 'string', enum: ['token', 'wallet'] },
+              chain: { type: 'string', enum: ['base', 'bsc', 'arbitrum', 'solana'] },
+              address: { type: 'string' },
+              chains: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['type', 'address'],
+          },
         },
       },
       required: ['items'],
@@ -148,9 +165,57 @@ export const TOOLS = [
   },
 ];
 
+const PROMPTS = [
+  {
+    name: 'pre_trade_safety_audit',
+    description: 'Audit a token (and optional deployer/counterparty wallet) before buying or swapping.',
+    arguments: [
+      { name: 'chain', description: 'Target chain: base, bsc, arbitrum, or solana', required: true },
+      { name: 'token', description: 'Token contract address or Solana mint', required: true },
+      { name: 'wallet', description: 'Optional 0x counterparty or deployer wallet address', required: false },
+    ],
+  },
+  {
+    name: 'pre_sign_tx_firewall',
+    description: 'Audit an EVM transaction before wallet signing to catch drainer approvals and malicious calldata.',
+    arguments: [
+      { name: 'chain', description: 'EVM chain: base, ethereum, arbitrum, optimism, polygon, or bsc', required: true },
+      { name: 'from', description: '0x signer wallet address', required: true },
+      { name: 'to', description: '0x target contract or wallet address', required: true },
+      { name: 'data', description: 'Hex calldata (default 0x)', required: false },
+    ],
+  },
+  {
+    name: 'phishing_link_check',
+    description: 'Check whether a Web3 dApp URL or airdrop link is a known drainer or 0-day brand spoof.',
+    arguments: [{ name: 'url', description: 'Full URL or domain to inspect', required: true }],
+  },
+];
+
+const RESOURCES = [
+  {
+    uri: 'web3guard://docs/overview',
+    name: 'Web3Guard Pro AI Reference (llms.txt)',
+    description: 'Concise machine-readable overview of all 6 security engines, 7 chains, endpoints, and auth channels.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'web3guard://docs/skill',
+    name: 'Web3Guard Pro Portable Agent Skill (SKILL.md)',
+    description: 'Universal agent skill playbook covering Remote MCP, STDIO MCP, REST Function Calling, and x402.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'web3guard://docs/openapi',
+    name: 'Web3Guard Pro OpenAPI 3.1 Specification',
+    description: 'Full OpenAPI 3.1 JSON schema for REST, ChatGPT Custom GPT Actions, Dify, Coze, and SDK generators.',
+    mimeType: 'application/json',
+  },
+];
+
 function getAuthRoute() {
-  const rapidKey = (process.env.RAPIDAPI_KEY || '').trim();
-  const directKey = (process.env.WEB3GUARD_API_KEY || '').trim();
+  const rapidKey = (process.env.RAPIDAPI_KEY || process.env.WEB3GUARD_RAPIDAPI_KEY || '').trim();
+  const directKey = (process.env.WEB3GUARD_API_KEY || process.env.WEB3GUARD_KEY || '').trim();
   if (rapidKey) {
     return {
       mode: 'rapidapi',
@@ -188,8 +253,9 @@ async function callGateway(path, { method = 'GET', body, requiresAuth = true } =
               message:
                 'Set RAPIDAPI_KEY (Free 50 req/mo tier or Pro $15/mo) or WEB3GUARD_API_KEY in your MCP server env configuration.',
               getFreeApiKey: SUBSCRIBE_URL,
+              remoteHttpMcp: `${DEFAULT_DIRECT_BASE}/mcp`,
               bulkNoCodeActor: APIFY_URL,
-              docs: 'https://guard.dovafy.com',
+              docs: DEFAULT_DIRECT_BASE,
               tip: 'You can run the `get_free_security_sample` tool right now with zero API key!',
             },
             null,
@@ -277,13 +343,15 @@ async function executeTool(name, args = {}) {
         method: 'POST',
         body: {
           chain: a.chain,
-          signer: a.signer,
-          typedData: a.typedData,
+          ...(a.signer !== undefined ? { signer: a.signer } : {}),
+          ...(a.typedData !== undefined ? { typedData: a.typedData } : {}),
+          ...(a.rawMessage !== undefined ? { rawMessage: a.rawMessage } : {}),
         },
       });
     case 'check_wallet_risk': {
       const q = new URLSearchParams({ address: String(a.address ?? '') });
       if (a.chains) q.set('chains', String(a.chains));
+      if (a.sender) q.set('sender', String(a.sender));
       return callGateway(`/v1/wallet/risk?${q.toString()}`);
     }
     case 'pre_trade_bundle_check': {
@@ -292,6 +360,7 @@ async function executeTool(name, args = {}) {
         token: String(a.token ?? ''),
       });
       if (a.wallet) q.set('wallet', String(a.wallet));
+      if (a.walletChains) q.set('walletChains', String(a.walletChains));
       return callGateway(`/v1/bundle/pre-trade?${q.toString()}`);
     }
     case 'check_phishing_url': {
@@ -313,6 +382,71 @@ async function executeTool(name, args = {}) {
   }
 }
 
+function renderPrompt(name, args = {}) {
+  const a = args && typeof args === 'object' ? args : {};
+  if (name === 'pre_trade_safety_audit') {
+    const chain = String(a.chain ?? 'base');
+    const token = String(a.token ?? '');
+    const walletPart = a.wallet ? `, wallet="${String(a.wallet)}"` : '';
+    return {
+      description: 'Pre-trade token honeypot, tax, and owner/counterparty risk audit.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call pre_trade_bundle_check for chain="${chain}", token="${token}"${walletPart}. Summarize verdict, action (ALLOW/WARN/BLOCK), score, taxes, honeypot flags, and owner/counterparty risk.`,
+          },
+        },
+      ],
+    };
+  }
+  if (name === 'pre_sign_tx_firewall') {
+    return {
+      description: 'Pre-sign EVM transaction anti-drainer audit.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call simulate_evm_transaction with chain="${String(a.chain ?? 'base')}", from="${String(a.from ?? '')}", to="${String(a.to ?? '')}", data="${String(a.data ?? '0x')}". Report ALLOW/WARN/BLOCK and any drainer or approval hazards.`,
+          },
+        },
+      ],
+    };
+  }
+  if (name === 'phishing_link_check') {
+    return {
+      description: 'Web3 phishing URL and brand-spoofing check.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Call check_phishing_url for url="${String(a.url ?? '')}". Report SAFE/CAUTION/DANGER and exact findings.`,
+          },
+        },
+      ],
+    };
+  }
+  return null;
+}
+
+async function readResource(uri) {
+  const map = {
+    'web3guard://docs/overview': { path: '/llms.txt', mimeType: 'text/markdown' },
+    'web3guard://docs/skill': { path: '/skill.md', mimeType: 'text/markdown' },
+    'web3guard://docs/openapi': { path: '/openapi.json', mimeType: 'application/json' },
+  };
+  const entry = map[uri];
+  if (!entry) return null;
+  const res = await fetch(`${DEFAULT_DIRECT_BASE}${entry.path}`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const text = await res.text();
+  return { contents: [{ uri, mimeType: entry.mimeType, text }] };
+}
+
 function sendJson(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
 }
@@ -328,14 +462,20 @@ async function handleRpcMessage(msg) {
 
   try {
     if (method === 'initialize') {
-      const clientVersion =
-        params && typeof params.protocolVersion === 'string' ? params.protocolVersion : '2024-11-05';
+      const requested = params && typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
+      const negotiated = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
+        ? requested
+        : SUPPORTED_PROTOCOL_VERSIONS[1];
       sendJson({
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: clientVersion,
-          capabilities: { tools: {} },
+          protocolVersion: negotiated,
+          capabilities: {
+            tools: { listChanged: false },
+            prompts: { listChanged: false },
+            resources: { listChanged: false },
+          },
           serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
         },
       });
@@ -361,12 +501,33 @@ async function handleRpcMessage(msg) {
     }
 
     if (method === 'resources/list') {
-      sendJson({ jsonrpc: '2.0', id, result: { resources: [] } });
+      sendJson({ jsonrpc: '2.0', id, result: { resources: RESOURCES } });
+      return;
+    }
+
+    if (method === 'resources/read') {
+      const uri = typeof params?.uri === 'string' ? params.uri : '';
+      const resource = await readResource(uri);
+      if (!resource) {
+        sendJson({ jsonrpc: '2.0', id, error: { code: -32002, message: `Resource not found: ${uri}` } });
+        return;
+      }
+      sendJson({ jsonrpc: '2.0', id, result: resource });
       return;
     }
 
     if (method === 'prompts/list') {
-      sendJson({ jsonrpc: '2.0', id, result: { prompts: [] } });
+      sendJson({ jsonrpc: '2.0', id, result: { prompts: PROMPTS } });
+      return;
+    }
+
+    if (method === 'prompts/get') {
+      const prompt = renderPrompt(params?.name, params?.arguments);
+      if (!prompt) {
+        sendJson({ jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown prompt: ${params?.name}` } });
+        return;
+      }
+      sendJson({ jsonrpc: '2.0', id, result: prompt });
       return;
     }
 
@@ -390,7 +551,6 @@ process.stdin.setEncoding('utf8');
 
 function drainBuffer() {
   while (buffer.length > 0) {
-    // Handle LSP-style Content-Length framing if sent by a client
     const headerMatch = /^Content-Length:\s*(\d+)\r?\n\r?\n/i.exec(buffer);
     if (headerMatch) {
       const len = Number(headerMatch[1]);

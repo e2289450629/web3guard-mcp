@@ -51,18 +51,31 @@ function startMcp(env = {}) {
   return { rpc, close };
 }
 
-test('web3guard-mcp STDIO handshake, tools/list, and friendly CTA when no key is set', async () => {
+test('web3guard-mcp STDIO handshake, tools/list, prompts/resources, and friendly CTA when no key is set', async () => {
   const mcp = startMcp();
   try {
-    const init = await mcp.rpc(1, 'initialize', { protocolVersion: '2024-11-05' });
+    const init = await mcp.rpc(1, 'initialize', { protocolVersion: '2025-06-18' });
     assert.equal(init.result.serverInfo.name, 'web3guard-mcp');
+    assert.equal(init.result.serverInfo.version, '1.1.0');
+    assert.equal(init.result.protocolVersion, '2025-06-18');
 
     const list = await mcp.rpc(2, 'tools/list');
     assert.equal(list.result.tools.length, 8);
     assert.ok(list.result.tools.some(t => t.name === 'check_token_honeypot'));
     assert.ok(list.result.tools.some(t => t.name === 'check_phishing_url'));
 
-    const unauthed = await mcp.rpc(3, 'tools/call', {
+    const prompts = await mcp.rpc(3, 'prompts/list');
+    assert.equal(prompts.result.prompts.length, 3);
+    const promptGet = await mcp.rpc(4, 'prompts/get', {
+      name: 'phishing_link_check',
+      arguments: { url: 'https://metamask-airdrop-claim.xyz' },
+    });
+    assert.ok(promptGet.result.messages[0].content.text.includes('metamask-airdrop-claim.xyz'));
+
+    const resources = await mcp.rpc(5, 'resources/list');
+    assert.equal(resources.result.resources.length, 3);
+
+    const unauthed = await mcp.rpc(6, 'tools/call', {
       name: 'check_phishing_url',
       arguments: { url: 'https://metamask-airdrop-claim.xyz' },
     });
@@ -70,6 +83,7 @@ test('web3guard-mcp STDIO handshake, tools/list, and friendly CTA when no key is
     const body = JSON.parse(unauthed.result.content[0].text);
     assert.equal(body.error, 'API_KEY_REQUIRED');
     assert.ok(body.getFreeApiKey.includes('rapidapi.com/musicton/api/web3guard-pro'));
+    assert.ok(body.remoteHttpMcp.endsWith('/mcp'));
   } finally {
     mcp.close();
   }
