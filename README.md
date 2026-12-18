@@ -1,5 +1,7 @@
 # web3guard-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-e2289450629-web3guard-mcp-ed176ee3/badge.svg)](https://www.tensorblock.co/mcp/servers/github-e2289450629-web3guard-mcp-ed176ee3)
+
 [![web3guard-mcp MCP server](https://glama.ai/mcp/servers/e2289450629/web3guard-mcp/badges/score.svg)](https://glama.ai/mcp/servers/e2289450629/web3guard-mcp)
 
 **Official Model Context Protocol (MCP) & Universal AI Integration Pack for [Web3Guard Pro](https://guard.dovafy.com)** — give **Claude, OpenAI Codex, Google Gemini, Cursor, Windsurf, Cline, Cherry Studio, Dify, n8n, Telegram trading bots, and LLM APIs (GPT, Grok, DeepSeek, MiniMax, Qwen)** deterministic Web3 security tools across **7 chains** with zero LLM guesswork.
